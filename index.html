@@ -670,17 +670,13 @@ function eventsOnDate(y,m,d){
   }).sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 
-function isMadameXVenue(venue, title, start){
+function isMadameXVenue(venue){
   const name = String(venue ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
-  if(/^(madame|madama) x(?: nyc| new york)?$/.test(name)) return true;
-  if(!['lower manhattan','10012'].includes(name)) return false;
-  const day = new Date(String(start ?? '').slice(0,10)+'T12:00:00Z').getUTCDay();
-  if(day!==0 && day!==5) return false;
-  const event = String(title ?? '').toLowerCase().replace(/&amp;/g,'&').trim();
-  return /^(?:drawminatrix|kneel\s*(?:&|and)\s*tell|humiliation nation|taillor happy hour mixer|bedroom ties|so tiny|impact 101|shutter|sapphic happy hour)\b/.test(event);
+  return /^(madame|madama) x(?: nyc| new york)?$/.test(name) ||
+    ['lower manhattan','10012','secret location'].includes(name);
 }
 function madameXClass(event){
-  return event.madameX === true || isMadameXVenue(event.venue,event.title,event.start) ? ' madame-x' : '';
+  return event.madameX === true || isMadameXVenue(event.venue) ? ' madame-x' : '';
 }
 function dayCellHtml(y, m, d, isToday, isPad){
   const evs = eventsOnDate(y, m, d);
