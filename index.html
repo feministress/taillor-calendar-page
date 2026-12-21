@@ -577,14 +577,11 @@ const CROWN_IMG = `<img src="https://feministress.github.io/taillor-calendar-pag
 const loadingHtml = `<div class="loading-crown">${CROWN_IMG}<span>Loading</span></div>`;
 
 const eventbriteIds=new Set();
-function namesPublicVenue(title){return /^sapphic happy hour\b/i.test(String(title??'').trim());}
-function publicEventText(value, title){
-  if(namesPublicVenue(title)) return String(value??'');
+function publicEventText(value){
   return String(value ?? '').replace(/\b(?:madame|madama)\s+x\b/gi,'Lower Manhattan');
 }
-function publicVenueName(value, title){
-  if(namesPublicVenue(title) && /^(madame|madama)\s+x\b/i.test(String(value??'').trim())) return 'Madame X';
-  return isMadameXVenue(value) ? 'Lower Manhattan' : publicEventText(value,title);
+function publicVenueName(value){
+  return isMadameXVenue(value) ? 'Lower Manhattan' : publicEventText(value);
 }
 function addEventbrite(events){
   for(const ev of events){
@@ -593,9 +590,9 @@ function addEventbrite(events){
     if(id && eventbriteIds.has(id)) continue;
     if(id) eventbriteIds.add(id);
     allEvents.push({
-      id,title:publicEventText(ev.name?.text || 'Untitled event',ev.name?.text),start:ev.start?.local,
-      online:ev.online_event===true,venue:ev.online_event===true?'Online':publicVenueName(ev.venue?.name,ev.name?.text),
-      url:ev.url,description:publicEventText(ev.summary,ev.name?.text),
+      id,title:publicEventText(ev.name?.text || 'Untitled event'),start:ev.start?.local,
+      online:ev.online_event===true,venue:ev.online_event===true?'Online':publicVenueName(ev.venue?.name),
+      url:ev.url,description:publicEventText(ev.summary),
       image:ev.logo?.url || ev.logo?.original?.url || null,source:'eventbrite'
     });
   }
@@ -657,8 +654,8 @@ async function loadHistory(){
     const data = await result.json();
     const currentIds=new Set(allEvents.map(e=>e.id).filter(Boolean));
     historicalEvents=(data.history || []).filter(e=>!currentIds.has(e.id)).map(e=>({
-      ...e,title:publicEventText(e.title,e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
-      venue:e.online===true?'Online':e.madameX===true?(namesPublicVenue(e.title)?'Madame X':'Lower Manhattan'):'',source:'archive'
+      ...e,title:publicEventText(e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+      venue:e.online===true?'Online':e.madameX===true?'Lower Manhattan':'',source:'archive'
     }));
     allEvents.push(...historicalEvents);
     renderCalendar();
