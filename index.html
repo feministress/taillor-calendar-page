@@ -491,9 +491,9 @@
 
   <div class="controls">
     <div class="month-nav" id="monthNav">
-      <button onclick="changeMonth(-1)">‹</button>
+      <button id="prevMonth" aria-label="Previous month" onclick="changeMonth(-1)">‹</button>
       <h2 id="monthLabel">—</h2>
-      <button onclick="changeMonth(1)">›</button>
+      <button id="nextMonth" aria-label="Next month" onclick="changeMonth(1)">›</button>
     </div>
     <div class="view-toggle">
       <button class="active" data-view="calendar">Calendar</button>
@@ -547,8 +547,30 @@ const HIDDEN_NAMES = ['Daily Service'];
 const ACADEMY_PASSCODE_HASH = '7cab150b317313414ee60ae8f2a06a12d59c7135d24c0e6d498482a84d91fad6';
 
 let allEvents = [];
-let viewMonth = new Date().getMonth();
-let viewYear = new Date().getFullYear();
+let historicalEvents = [];
+const nyDate = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
+function todayInNY(now = new Date()){
+  const parts = Object.fromEntries(nyDate.formatToParts(now).map(({type,value})=>[type,value]));
+  return {year:Number(parts.year), month:Number(parts.month)-1, day:Number(parts.day), key:parts.year+'-'+parts.month+'-'+parts.day};
+}
+function dateKey(y,m,d){ return [y,String(m+1).padStart(2,'0'),String(d).padStart(2,'0')].join('-'); }
+function monthIndex(y,m){ return y*12+m; }
+function inCalendarRange(y,m){
+  const today=todayInNY();
+  return Math.abs(monthIndex(y,m)-monthIndex(today.year,today.month))<=6;
+}
+function eventDay(e){
+  if(typeof e.start!=='string' || !/^\d{4}-\d{2}-\d{2}T/.test(e.start)) return '';
+  if(e.source==='academy'){
+    const dt=new Date(e.start);
+    return Number.isFinite(dt.valueOf()) ? todayInNY(dt).key : '';
+  }
+  return e.start.slice(0,10);
+}
+function isUpcoming(e,today=todayInNY().key){ return eventDay(e)>=today; }
+const initialDate = todayInNY();
+let viewMonth = initialDate.month;
+let viewYear = initialDate.year;
 let currentView = 'calendar';
 let academyUnlocked = localStorage.getItem('academyUnlocked') === 'true';
 
@@ -574,6 +596,7 @@ async function loadEvents(){
       (data.events || [])
         .filter(ev => !HIDDEN_NAMES.includes(ev.name?.text))
         .map(ev => ({
+          id: String(ev.id || ''),
           title: ev.name?.text || 'Untitled event',
           start: ev.start?.local,
           venue: ev.venue?.name || (ev.online_event ? 'Online' : ''),
@@ -608,6 +631,23 @@ async function loadEvents(){
   renderList();
 }
 
+async function loadHistory(){
+  try {
+    const result = await fetch(PROXY_URL+'?history=1');
+    if(!result.ok) throw Error('Archive unavailable');
+    const data = await result.json();
+    const currentIds=new Set(allEvents.map(e=>e.id).filter(Boolean));
+    historicalEvents=(data.history || []).filter(e=>!currentIds.has(e.id)).map(e=>({
+      ...e,title:String(e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
+      source:'archive'
+    }));
+    allEvents=allEvents.filter(e=>e.source!=='archive').concat(historicalEvents);
+    renderCalendar();
+  } catch(error) {
+    console.warn('Could not load past events:', error.message);
+  }
+}
+
 function academyTagHtml(e){
   if(e.source !== 'academy') return '';
   const cls = 'tag-academy' + (e.online ? ' online' : '');
@@ -615,10 +655,10 @@ function academyTagHtml(e){
 }
 
 function eventsOnDate(y,m,d){
+  if(!inCalendarRange(y,m)) return [];
   return allEvents.filter(e=>{
     if(e.source === 'academy' && !academyUnlocked) return false;
-    const dt = new Date(e.start);
-    return dt.getFullYear()===y && dt.getMonth()===m && dt.getDate()===d;
+    return eventDay(e)===dateKey(y,m,d);
   }).sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 
@@ -646,6 +686,9 @@ function dayCellHtml(y, m, d, isToday, isPad){
 
 function renderCalendar(){
   const grid = document.getElementById('grid');
+  const before=new Date(viewYear,viewMonth-1,1), after=new Date(viewYear,viewMonth+1,1);
+  document.getElementById('prevMonth').disabled=!inCalendarRange(before.getFullYear(),before.getMonth());
+  document.getElementById('nextMonth').disabled=!inCalendarRange(after.getFullYear(),after.getMonth());
   const monthLabel = document.getElementById('monthLabel');
   monthLabel.textContent = new Date(viewYear, viewMonth, 1).toLocaleDateString('en-US',{month:'long', year:'numeric'});
 
@@ -659,18 +702,18 @@ function renderCalendar(){
   const nextMonth = viewMonth===11 ? 0 : viewMonth+1;
   const nextYear = viewMonth===11 ? viewYear+1 : viewYear;
 
-  const today = new Date();
+  const today = todayInNY();
   let html = '';
 
   // leading padding (previous month) — now shows that month's events too
   for(let i=firstDay-1;i>=0;i--){
     const d = daysInPrevMonth-i;
-    const isToday = today.getFullYear()===prevYear && today.getMonth()===prevMonth && today.getDate()===d;
+    const isToday = today.year===prevYear && today.month===prevMonth && today.day===d;
     html += dayCellHtml(prevYear, prevMonth, d, isToday, true);
   }
 
   for(let d=1; d<=daysInMonth; d++){
-    const isToday = today.getFullYear()===viewYear && today.getMonth()===viewMonth && today.getDate()===d;
+    const isToday = today.year===viewYear && today.month===viewMonth && today.day===d;
     html += dayCellHtml(viewYear, viewMonth, d, isToday, false);
   }
 
@@ -679,7 +722,7 @@ function renderCalendar(){
   const remainder = totalCells % 7;
   if(remainder !== 0){
     for(let i=1; i<=7-remainder; i++){
-      const isToday = today.getFullYear()===nextYear && today.getMonth()===nextMonth && today.getDate()===i;
+      const isToday = today.year===nextYear && today.month===nextMonth && today.day===i;
       html += dayCellHtml(nextYear, nextMonth, i, isToday, true);
     }
   }
@@ -719,17 +762,12 @@ function showDayOverflow(y,m,d,evt){
 }
 
 function changeMonth(delta){
-  const now = new Date();
-  const minMonth = new Date(now.getFullYear(), now.getMonth()-3, 1);
-  const maxMonth = new Date(now.getFullYear(), now.getMonth()+6, 1);
-
   let newMonth = viewMonth + delta;
   let newYear = viewYear;
   if(newMonth > 11){ newMonth = 0; newYear++; }
   if(newMonth < 0){ newMonth = 11; newYear--; }
 
-  const target = new Date(newYear, newMonth, 1);
-  if(target < minMonth || target > maxMonth) return; // stay within allowed range
+  if(!inCalendarRange(newYear,newMonth)) return;
 
   viewMonth = newMonth;
   viewYear = newYear;
@@ -756,7 +794,7 @@ function openPopover(idx, evt){
   document.getElementById('pop-meta').textContent = `${dateStr} · ${timeStr}${e.venue ? ' · ' + e.venue : ''}`;
   document.getElementById('pop-desc').textContent = e.description || '';
   document.getElementById('pop-cta').href = e.url;
-  document.getElementById('pop-cta').textContent = e.source === 'academy' ? 'RSVP on Discord' : 'Tickets';
+  document.getElementById('pop-cta').textContent = e.source === 'academy' ? 'RSVP on Discord' : e.source === 'archive' ? 'View past event' : 'Tickets';
 
   positionPopover(evt);
   pop.classList.add('open');
@@ -786,10 +824,10 @@ function closePopover(){
 
 function renderList(){
   const root = document.getElementById('view-list');
-  const now = new Date();
+  const today = todayInNY().key;
   const upcoming = allEvents
     .filter(e => e.source !== 'academy' || academyUnlocked)
-    .filter(e=>new Date(e.start) >= new Date(now.toDateString()))
+    .filter(e=>e.source!=='archive' && isUpcoming(e,today))
     .sort((a,b)=>new Date(a.start)-new Date(b.start));
 
   if(upcoming.length===0){
@@ -899,7 +937,7 @@ document.addEventListener('click', (e)=>{
 });
 
 syncAcademySwitch();
-loadEvents();
+loadEvents().then(loadHistory);
 </script>
 </body>
 </html>
