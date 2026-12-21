@@ -270,7 +270,6 @@
   .chip:hover{background:var(--grey);}
   .chip.madame-x{background:#810000;color:#fff;}
   .chip.madame-x:hover{background:#a40505;}
-  .list-item.madame-x{box-shadow:inset 3px 0 #810000;padding-inline-start:8px;}
   .list-item.madame-x h3{color:#810000;}
   .daylist-row.madame-x .dl-title,.popover.madame-x #pop-title{color:#ff7670;}
   .chip.academy{
@@ -456,7 +455,8 @@
     white-space:nowrap;
   }
   .list-item:hover .list-cta{background:var(--ink);color:var(--paper);}
-  .list-item.online{box-shadow:inset 3px 0 var(--discord);padding-inline-start:8px;}
+  .list-item.madame-x .list-cta{color:#810000;border-color:#810000;}
+  .list-item.madame-x:hover .list-cta,.list-item.madame-x:focus-visible .list-cta{background:#810000;color:#fff;}
   .list-item.online h3,.list-item.online .list-cta{color:var(--discord-hover);border-color:var(--discord-hover);}
   .list-item.online:hover .list-cta{background:var(--discord-hover);color:var(--paper);}
   .month-label-list{
