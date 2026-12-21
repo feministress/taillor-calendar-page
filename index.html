@@ -559,15 +559,7 @@ function inCalendarRange(y,m){
   const today=todayInNY();
   return Math.abs(monthIndex(y,m)-monthIndex(today.year,today.month))<=6;
 }
-function eventDay(e){
-  if(typeof e.start!=='string' || !/^\d{4}-\d{2}-\d{2}T/.test(e.start)) return '';
-  if(e.source==='academy'){
-    const dt=new Date(e.start);
-    return Number.isFinite(dt.valueOf()) ? todayInNY(dt).key : '';
-  }
-  return e.start.slice(0,10);
-}
-function isUpcoming(e,today=todayInNY().key){ return eventDay(e)>=today; }
+function isUpcoming(e,today=todayInNY().key){ return typeof e.start==='string' && /^\d{4}-\d{2}-\d{2}T/.test(e.start) && e.start.slice(0,10)>=today; }
 const initialDate = todayInNY();
 let viewMonth = initialDate.month;
 let viewYear = initialDate.year;
@@ -577,58 +569,69 @@ let academyUnlocked = localStorage.getItem('academyUnlocked') === 'true';
 const CROWN_IMG = `<img src="https://feministress.github.io/taillor-calendar-page/logo.png" alt="">`;
 const loadingHtml = `<div class="loading-crown">${CROWN_IMG}<span>Loading</span></div>`;
 
-async function loadEvents(){
-  document.getElementById('grid').innerHTML = `<div style="grid-column:1/-1;">${loadingHtml}</div>`;
-  document.getElementById('view-list').innerHTML = loadingHtml;
-
-  const results = await Promise.allSettled([
-    fetch(PROXY_URL).then(r => { if(!r.ok) throw new Error('Eventbrite proxy returned ' + r.status); return r.json(); }),
-    fetch(ACADEMY_PROXY_URL).then(r => { if(!r.ok) throw new Error('Academy proxy returned ' + r.status); return r.json(); })
-  ]);
-
-  const [ebResult, academyResult] = results;
-  let combined = [];
-  let errors = [];
-
-  if(ebResult.status === 'fulfilled'){
-    const data = ebResult.value;
-    combined = combined.concat(
-      (data.events || [])
-        .filter(ev => !HIDDEN_NAMES.includes(ev.name?.text))
-        .map(ev => ({
-          id: String(ev.id || ''),
-          title: ev.name?.text || 'Untitled event',
-          start: ev.start?.local,
-          venue: ev.venue?.name || (ev.online_event ? 'Online' : ''),
-          url: ev.url,
-          description: ev.summary || '',
-          image: ev.logo?.url || ev.logo?.original?.url || null,
-          source: 'eventbrite'
-        }))
-    );
-  } else {
-    errors.push('Eventbrite: ' + ebResult.reason.message);
+const eventbriteIds=new Set();
+function addEventbrite(events){
+  for(const ev of events){
+    if(HIDDEN_NAMES.includes(ev.name?.text)) continue;
+    const id=String(ev.id || '');
+    if(id && eventbriteIds.has(id)) continue;
+    if(id) eventbriteIds.add(id);
+    allEvents.push({
+      id,title:ev.name?.text || 'Untitled event',start:ev.start?.local,
+      venue:ev.venue?.name || (ev.online_event ? 'Online' : ''),
+      url:ev.url,description:ev.summary || '',
+      image:ev.logo?.url || ev.logo?.original?.url || null,source:'eventbrite'
+    });
   }
-
-  if(academyResult.status === 'fulfilled'){
-    const data = academyResult.value;
-    combined = combined.concat((data.events || []).map(ev => ({...ev, source: 'academy'})));
-  } else {
-    errors.push('Academy: ' + academyResult.reason.message);
+}
+async function fetchEventJson(url){
+  const res=await fetch(url);
+  if(!res.ok) throw Error('Event feed returned '+res.status);
+  return res.json();
+}
+function updateViews(){ renderCalendar(); renderList(); }
+async function loadEventbrite(){
+  const cursors=new Set();
+  let cursor=null;
+  try {
+    for(let page=0; page<10; page++){
+      const params=new URLSearchParams({batch:'1'});
+      if(cursor) params.set('cursor',cursor);
+      let data;
+      try { data=await fetchEventJson(PROXY_URL+'?'+params); }
+      catch(error) { if(page!==0) throw error; data=await fetchEventJson(PROXY_URL); }
+      if(!Array.isArray(data.events)) throw Error('Invalid Eventbrite response');
+      addEventbrite(data.events);
+      updateViews();
+      if(page===0) void loadHistory();
+      if(typeof data.next!=='string' || !data.next || cursors.has(data.next)) break;
+      cursor=data.next;
+      cursors.add(cursor);
+    }
+  } catch(error) {
+    console.warn('Could not finish loading Eventbrite events:',error.message);
+    if(eventbriteIds.size===0) void loadHistory();
+    if(!allEvents.length){
+      document.getElementById('grid').innerHTML='<div class="state-msg" style="grid-column:1/-1;">Could not load events. Please try again.</div>';
+      document.getElementById('view-list').innerHTML='<div class="state-msg">Could not load events. Please try again.</div>';
+    }
   }
-
-  allEvents = combined;
-
-  if(allEvents.length === 0 && errors.length){
-    document.getElementById('grid').innerHTML = `<div class="state-msg" style="grid-column:1/-1;">Couldn't load events (${errors.join('; ')}).</div>`;
-    return;
+}
+async function loadAcademy(){
+  try {
+    const data=await fetchEventJson(ACADEMY_PROXY_URL);
+    const events=Array.isArray(data.events) ? data.events : [];
+    allEvents.push(...events.map(ev=>({...ev,source:'academy'})));
+    if(academyUnlocked && events.length) updateViews();
+  } catch(error) {
+    console.warn('Could not load Academy events:',error.message);
   }
-  if(errors.length){
-    console.warn('Some event sources failed to load:', errors.join('; '));
-  }
-
-  renderCalendar();
-  renderList();
+}
+function loadEvents(){
+  document.getElementById('grid').innerHTML='<div style="grid-column:1/-1;">'+loadingHtml+'</div>';
+  document.getElementById('view-list').innerHTML=loadingHtml;
+  void loadEventbrite();
+  void loadAcademy();
 }
 
 async function loadHistory(){
@@ -641,7 +644,7 @@ async function loadHistory(){
       ...e,title:String(e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
       source:'archive'
     }));
-    allEvents=allEvents.filter(e=>e.source!=='archive').concat(historicalEvents);
+    allEvents.push(...historicalEvents);
     renderCalendar();
   } catch(error) {
     console.warn('Could not load past events:', error.message);
@@ -658,7 +661,7 @@ function eventsOnDate(y,m,d){
   if(!inCalendarRange(y,m)) return [];
   return allEvents.filter(e=>{
     if(e.source === 'academy' && !academyUnlocked) return false;
-    return eventDay(e)===dateKey(y,m,d);
+    return typeof e.start==='string' && e.start.slice(0,10)===dateKey(y,m,d);
   }).sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 
@@ -937,7 +940,7 @@ document.addEventListener('click', (e)=>{
 });
 
 syncAcademySwitch();
-loadEvents().then(loadHistory);
+loadEvents();
 </script>
 </body>
 </html>
