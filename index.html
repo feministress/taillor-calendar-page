@@ -268,10 +268,11 @@
     cursor:pointer;
   }
   .chip:hover{background:var(--grey);}
-  .chip.madame-x{background:#742940;color:#fff;}
-  .chip.madame-x:hover{background:#552034;}
-  .list-item.madame-x{box-shadow:inset 3px 0 #742940;padding-inline-start:8px;}
-  .list-item.madame-x h3,.daylist-row.madame-x .dl-title{color:#742940;}
+  .chip.madame-x{background:#810000;color:#fff;}
+  .chip.madame-x:hover{background:#a40505;}
+  .list-item.madame-x{box-shadow:inset 3px 0 #810000;padding-inline-start:8px;}
+  .list-item.madame-x h3{color:#810000;}
+  .daylist-row.madame-x .dl-title,.popover.madame-x #pop-title{color:#ff7670;}
   .chip.academy{
     background:var(--paper);
     color:var(--ink);
@@ -669,12 +670,17 @@ function eventsOnDate(y,m,d){
   }).sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 
-function isMadameXVenue(name){
-  const normalized = String(name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
-  return /^(madame|madama) x(?: nyc| new york)?$/.test(normalized);
+function isMadameXVenue(venue, title, start){
+  const name = String(venue ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+  if(/^(madame|madama) x(?: nyc| new york)?$/.test(name)) return true;
+  if(!['lower manhattan','10012'].includes(name)) return false;
+  const day = new Date(String(start ?? '').slice(0,10)+'T12:00:00Z').getUTCDay();
+  if(day!==0 && day!==5) return false;
+  const event = String(title ?? '').toLowerCase().replace(/&amp;/g,'&').trim();
+  return /^(?:drawminatrix|kneel\s*(?:&|and)\s*tell|humiliation nation|taillor happy hour mixer|bedroom ties|so tiny|impact 101|shutter|sapphic happy hour)\b/.test(event);
 }
 function madameXClass(event){
-  return event.madameX === true || isMadameXVenue(event.venue) ? ' madame-x' : '';
+  return event.madameX === true || isMadameXVenue(event.venue,event.title,event.start) ? ' madame-x' : '';
 }
 function dayCellHtml(y, m, d, isToday, isPad){
   const evs = eventsOnDate(y, m, d);
@@ -750,7 +756,7 @@ function showDayOverflow(y,m,d,evt){
   const pop = document.getElementById('popover');
   const img = document.getElementById('pop-img');
   pop.classList.remove('academy');
-  pop.classList.remove('academy-online');
+  pop.classList.remove('academy-online','madame-x');
 
   img.style.display = 'none';
   document.getElementById('pop-single').style.display = 'none';
@@ -796,6 +802,7 @@ function openPopover(idx, evt){
   const img = document.getElementById('pop-img');
   pop.classList.toggle('academy', e.source === 'academy');
   pop.classList.toggle('academy-online', e.source === 'academy' && !!e.online);
+  pop.classList.toggle('madame-x', Boolean(madameXClass(e)));
 
   document.getElementById('pop-daylist').style.display = 'none';
   document.getElementById('pop-single').style.display = 'block';
