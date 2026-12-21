@@ -488,6 +488,9 @@
   .calendar-key-dot{width:7px;height:7px;border-radius:50%;background:var(--ink);flex:none;}
   .calendar-key-dot.lower-manhattan{background:#810000;}
   .calendar-key-dot.online{background:var(--discord);}
+  @keyframes past-day-loading{0%,100%{box-shadow:inset 0 0 0 999px rgb(0 0 0 / .018);}50%{box-shadow:inset 0 0 0 999px rgb(0 0 0 / .07);}}
+  .day-cell.past-pending{animation:past-day-loading 1.75s ease-in-out infinite;}
+  @media(prefers-reduced-motion:reduce){.day-cell.past-pending{animation:none;box-shadow:inset 0 0 0 999px rgb(0 0 0 / .045);}}
   #view-list{display:none;}
 </style>
 </head>
@@ -565,6 +568,7 @@ const ACADEMY_PASSCODE_HASH = '7cab150b317313414ee60ae8f2a06a12d59c7135d24c0e6d4
 
 let allEvents = [];
 let historicalEvents = [];
+let historyPending = true;
 const nyDate = new Intl.DateTimeFormat('en-US',{timeZone:'America/New_York',year:'numeric',month:'2-digit',day:'2-digit'});
 function todayInNY(now = new Date()){
   const parts = Object.fromEntries(nyDate.formatToParts(now).map(({type,value})=>[type,value]));
@@ -668,8 +672,11 @@ async function loadHistory(){
       venue:e.online===true?'Online':e.madameX===true?'Lower Manhattan':'',source:'archive'
     }));
     allEvents.push(...historicalEvents);
+    historyPending = false;
     renderCalendar();
   } catch(error) {
+    historyPending = false;
+    document.querySelectorAll('.day-cell.past-pending').forEach(cell=>cell.classList.remove('past-pending'));
     console.warn('Could not load past events:', error.message);
   }
 }
@@ -713,6 +720,7 @@ function dayCellHtml(y, m, d, isToday, isPad){
   }
   const classes = ['day-cell'];
   if(isPad) classes.push('pad');
+  if(historyPending && !evs.length && !isPad && dateKey(y,m,d)<todayInNY().key) classes.push('past-pending');
   if(isToday) classes.push('today');
   return `<div class="${classes.join(' ')}"><div class="day-num">${d}</div>${chipsHtml}</div>`;
 }
