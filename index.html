@@ -268,6 +268,10 @@
     cursor:pointer;
   }
   .chip:hover{background:var(--grey);}
+  .chip.madame-x{background:#742940;color:#fff;}
+  .chip.madame-x:hover{background:#552034;}
+  .list-item.madame-x{box-shadow:inset 3px 0 #742940;padding-inline-start:8px;}
+  .list-item.madame-x h3,.daylist-row.madame-x .dl-title{color:#742940;}
   .chip.academy{
     background:var(--paper);
     color:var(--ink);
@@ -642,7 +646,7 @@ async function loadHistory(){
     const currentIds=new Set(allEvents.map(e=>e.id).filter(Boolean));
     historicalEvents=(data.history || []).filter(e=>!currentIds.has(e.id)).map(e=>({
       ...e,title:String(e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
-      source:'archive'
+      venue:e.madameX===true?'Madame X':'',source:'archive'
     }));
     allEvents.push(...historicalEvents);
     renderCalendar();
@@ -665,13 +669,20 @@ function eventsOnDate(y,m,d){
   }).sort((a,b)=>new Date(a.start)-new Date(b.start));
 }
 
+function isMadameXVenue(name){
+  const normalized = String(name ?? '').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim().replace(/\s+/g,' ');
+  return /^(madame|madama) x(?: nyc| new york)?$/.test(normalized);
+}
+function madameXClass(event){
+  return event.madameX === true || isMadameXVenue(event.venue) ? ' madame-x' : '';
+}
 function dayCellHtml(y, m, d, isToday, isPad){
   const evs = eventsOnDate(y, m, d);
   let chipsHtml = '';
   const maxShow = 2;
   evs.slice(0,maxShow).forEach((e)=>{
     const idx = allEvents.indexOf(e);
-    let chipClass = 'chip';
+    let chipClass = 'chip' + madameXClass(e);
     if(e.source === 'academy'){
       chipClass += ' academy';
       if(e.online) chipClass += ' online';
@@ -752,7 +763,7 @@ function showDayOverflow(y,m,d,evt){
   evs.forEach(e=>{
     const dt = new Date(e.start);
     const time = dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-    rows += `<a class="daylist-row" href="${e.url}" target="_blank" rel="noopener">
+    rows += `<a class="daylist-row${madameXClass(e)}" href="${e.url}" target="_blank" rel="noopener">
       <div class="dl-title">${e.title}${academyTagHtml(e)}</div>
       <div class="dl-time">${time}${e.venue ? ' · ' + e.venue : ''}</div>
     </a>`;
@@ -852,7 +863,7 @@ function renderList(){
     const time = d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
     const imgTag = e.image ? `<img src="${e.image}" alt="">` : `<div style="width:88px;height:56px;background:var(--line-soft);border-radius:4px;"></div>`;
 
-    const itemClass = 'list-item' + (e.source === 'academy' ? ' academy' + (e.online ? ' online' : '') : '');
+    const itemClass = 'list-item' + madameXClass(e) + (e.source === 'academy' ? ' academy' + (e.online ? ' online' : '') : '');
     html += `
       <a class="${itemClass}" href="${e.url}" target="_blank" rel="noopener">
         ${imgTag}
