@@ -279,12 +279,12 @@
     border:1.5px solid var(--ink);
   }
   .chip.academy:hover{background:var(--ink);color:var(--paper);}
-  .chip.academy.online{
+  .chip.online{
     background:var(--discord);
     color:var(--paper);
     border:1.5px solid var(--discord);
   }
-  .chip.academy.online:hover{background:var(--discord-hover);border-color:var(--discord-hover);}
+  .chip.online:hover{background:var(--discord-hover);border-color:var(--discord-hover);}
   .tag-academy{
     display:inline-block;
     font-family:'Archivo Black',sans-serif;
@@ -341,7 +341,8 @@
     }
   }
   .popover.open{display:block;}
-  .popover.academy-online a.cta{background:var(--discord);color:var(--paper);}
+  .popover.online a.cta{background:var(--discord-hover);color:var(--paper);}
+  .daylist-row.online .dl-title,.popover.online #pop-title{color:#a3aaff;}
   .popover img{
     width:100%;
     height:130px;
@@ -455,8 +456,9 @@
     white-space:nowrap;
   }
   .list-item:hover .list-cta{background:var(--ink);color:var(--paper);}
-  .list-item.academy.online .list-cta{border-color:var(--discord);color:var(--discord);}
-  .list-item.academy.online:hover .list-cta{background:var(--discord);color:var(--paper);}
+  .list-item.online{box-shadow:inset 3px 0 var(--discord);padding-inline-start:8px;}
+  .list-item.online h3,.list-item.online .list-cta{color:var(--discord-hover);border-color:var(--discord-hover);}
+  .list-item.online:hover .list-cta{background:var(--discord-hover);color:var(--paper);}
   .month-label-list{
     font-family:'Archivo Black',sans-serif;
     font-size:11px;
@@ -583,7 +585,7 @@ function addEventbrite(events){
     if(id) eventbriteIds.add(id);
     allEvents.push({
       id,title:ev.name?.text || 'Untitled event',start:ev.start?.local,
-      venue:ev.venue?.name || (ev.online_event ? 'Online' : ''),
+      online:ev.online_event===true,venue:ev.online_event===true?'Online':(ev.venue?.name || ''),
       url:ev.url,description:ev.summary || '',
       image:ev.logo?.url || ev.logo?.original?.url || null,source:'eventbrite'
     });
@@ -626,7 +628,7 @@ async function loadAcademy(){
   try {
     const data=await fetchEventJson(ACADEMY_PROXY_URL);
     const events=Array.isArray(data.events) ? data.events : [];
-    allEvents.push(...events.map(ev=>({...ev,source:'academy'})));
+    allEvents.push(...events.map(ev=>({...ev,online:ev.online===true,venue:ev.online===true?'Discord server':'The Crown',source:'academy'})));
     if(academyUnlocked && events.length) updateViews();
   } catch(error) {
     console.warn('Could not load Academy events:',error.message);
@@ -647,7 +649,7 @@ async function loadHistory(){
     const currentIds=new Set(allEvents.map(e=>e.id).filter(Boolean));
     historicalEvents=(data.history || []).filter(e=>!currentIds.has(e.id)).map(e=>({
       ...e,title:String(e.title).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])),
-      venue:e.madameX===true?'Madame X':'',source:'archive'
+      venue:e.online===true?'Online':e.madameX===true?'Madame X':'',source:'archive'
     }));
     allEvents.push(...historicalEvents);
     renderCalendar();
@@ -676,7 +678,7 @@ function isMadameXVenue(venue){
     ['lower manhattan','10012','secret location'].includes(name);
 }
 function madameXClass(event){
-  return event.madameX === true || isMadameXVenue(event.venue) ? ' madame-x' : '';
+  return !event.online && (event.madameX === true || isMadameXVenue(event.venue)) ? ' madame-x' : '';
 }
 function dayCellHtml(y, m, d, isToday, isPad){
   const evs = eventsOnDate(y, m, d);
@@ -684,10 +686,9 @@ function dayCellHtml(y, m, d, isToday, isPad){
   const maxShow = 2;
   evs.slice(0,maxShow).forEach((e)=>{
     const idx = allEvents.indexOf(e);
-    let chipClass = 'chip' + madameXClass(e);
+    let chipClass = 'chip' + madameXClass(e) + (e.online ? ' online' : '');
     if(e.source === 'academy'){
       chipClass += ' academy';
-      if(e.online) chipClass += ' online';
     }
     chipsHtml += `<span class="${chipClass}" onclick="openPopover(${idx}, event)">${e.title}</span>`;
   });
@@ -752,7 +753,7 @@ function showDayOverflow(y,m,d,evt){
   const pop = document.getElementById('popover');
   const img = document.getElementById('pop-img');
   pop.classList.remove('academy');
-  pop.classList.remove('academy-online','madame-x');
+  pop.classList.remove('online','madame-x');
 
   img.style.display = 'none';
   document.getElementById('pop-single').style.display = 'none';
@@ -765,7 +766,7 @@ function showDayOverflow(y,m,d,evt){
   evs.forEach(e=>{
     const dt = new Date(e.start);
     const time = dt.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
-    rows += `<a class="daylist-row${madameXClass(e)}" href="${e.url}" target="_blank" rel="noopener">
+    rows += `<a class="daylist-row${madameXClass(e)}${e.online ? ' online' : ''}" href="${e.url}" target="_blank" rel="noopener">
       <div class="dl-title">${e.title}${academyTagHtml(e)}</div>
       <div class="dl-time">${time}${e.venue ? ' · ' + e.venue : ''}</div>
     </a>`;
@@ -797,7 +798,7 @@ function openPopover(idx, evt){
   const pop = document.getElementById('popover');
   const img = document.getElementById('pop-img');
   pop.classList.toggle('academy', e.source === 'academy');
-  pop.classList.toggle('academy-online', e.source === 'academy' && !!e.online);
+  pop.classList.toggle('online', e.online===true);
   pop.classList.toggle('madame-x', Boolean(madameXClass(e)));
 
   document.getElementById('pop-daylist').style.display = 'none';
@@ -866,7 +867,7 @@ function renderList(){
     const time = d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'});
     const imgTag = e.image ? `<img src="${e.image}" alt="">` : `<div style="width:88px;height:56px;background:var(--line-soft);border-radius:4px;"></div>`;
 
-    const itemClass = 'list-item' + madameXClass(e) + (e.source === 'academy' ? ' academy' + (e.online ? ' online' : '') : '');
+    const itemClass = 'list-item' + madameXClass(e) + (e.source === 'academy' ? ' academy' : '') + (e.online ? ' online' : '');
     html += `
       <a class="${itemClass}" href="${e.url}" target="_blank" rel="noopener">
         ${imgTag}
